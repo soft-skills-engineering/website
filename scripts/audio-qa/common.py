@@ -1,4 +1,5 @@
-"""Helpers shared by measure.py and judge.py, which check-normalized-audio-volume uses."""
+"""Helpers shared by measure.py, balance.py and judge.py, which check-normalized-audio-volume and
+check-audio-channel-balance use."""
 
 import numpy as np
 
@@ -27,10 +28,16 @@ def window_correlations(a, b, rate):
     power_a = (A * A).mean(axis=1)
     power_b = (B * B).mean(axis=1)
     level_a = 10 * np.log10(power_a + 1e-12)
-    active = level_a > np.percentile(level_a, 90) - 30
+    active = audible_windows(level_a)
     r = (A * B).mean(axis=1) / np.sqrt(power_a * power_b + 1e-24)
     gain = 10 * np.log10((power_b + 1e-12) / (power_a + 1e-12))
     return r, active, gain
+
+
+def audible_windows(level_db):
+    """Which windows are loud enough to judge: within 30 dB of the loud (90th percentile)
+    level. Quieter windows are pauses, which only measure noise."""
+    return level_db > np.percentile(level_db, 90) - 30
 
 
 def timestamp(seconds):

@@ -33,15 +33,20 @@ def fetch_pull_request(github_client, episode_number):
   return None
 
 
-def create_pull_request(github_client, episode_number, episode_mp3_url):
+def create_pull_request(github_client, episode_number, episode_mp3_url, balance_fix_report=''):
+  body = '🎉 This is episode {episode_number}.\n\nPreview it here: [{episode_mp3_url}]({episode_mp3_url})\n\nAfter listening to the episode, merge this PR to publish the episode. It will go live within 5 minutes when GitHub publishes the new code.'.format(
+      episode_number=episode_number,
+      episode_mp3_url=episode_mp3_url)
+  if balance_fix_report.strip():
+    body += ('\n\n⚠️ **The audio was automatically fixed.** It was louder in one ear than the other '
+             '(probably a speaker panned to one side), so the publish script mixed the left and right '
+             'channels to mono. Listen with headphones to make sure both hosts sound centered. '
+             'The channel balance check of the edited file:\n\n```\n{}\n```'.format(balance_fix_report.strip('\n').rstrip()))
   repo = github_client.get_repo(REPO_FULL_PATH)
   pull_request = repo.create_pull(
     title='Episode {}'.format(episode_number),
     head='episode-{}'.format(episode_number),
-    body='🎉 This is episode {episode_number}.\n\nPreview it here: [{episode_mp3_url}]({episode_mp3_url})\n\nAfter listening to the episode, merge this PR to publish the episode. It will go live within 5 minutes when GitHub publishes the new code.'
-        .format(
-            episode_number=episode_number,
-            episode_mp3_url=episode_mp3_url),
+    body=body,
     base=WEBSITE_BRANCH_NAME,
     maintainer_can_modify=True,
   )

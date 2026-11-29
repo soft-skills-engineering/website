@@ -1,5 +1,6 @@
 """Pass/fail judgment of the measurements from measure.py (and, when present, the
-transcript comparison from transcripts.py)"""
+transcript comparison from transcripts.py), and of the channel balance measurements from
+balance.py"""
 
 from common import timestamp
 
@@ -19,6 +20,13 @@ MIN_SILENCE_MATCH = 0.60      # Fraction of pauses found in both versions (norma
 MIN_SILENCES = 50             # ... only judged when there are enough pauses that a few more or
                               # fewer don't swing the fraction
 MAX_WER = 0.10                # Fraction of words that differ in a transcribed clip
+
+# Channel balance (judge_balance())
+MAX_LOPSIDED_FRACTION = 0.01      # Of the audible seconds. Balanced episodes: under 0.1%.
+                                  # Episode 540 as first edited (one host panned right): 50%.
+MAX_OVERALL_DIFFERENCE_DB = 1.0   # One channel louder over the whole episode
+MAX_CANCELLING_FRACTION = 0.01    # Of the audible seconds
+MIN_LISTEN_SECONDS = 3            # Shortest lopsided stretch worth listing as a place to listen
 
 
 def judge(p):
@@ -80,3 +88,28 @@ def transcriber_quirk(c, p):
         return True
     end = c['start'] + c['seconds']
     return not any(start < end and stop > c['start'] for start, stop in p['xcorr'].get('mismatch_regions', []))
+
+
+def judge_balance(b):
+    """Reasons it's unbalanced, where to listen, and whether mixing to mono will fix it"""
+    if b['channels'] == 1:
+        return [], [], False
+    reasons, unbalanced = [], False
+    if b['audible_seconds'] == 0:
+        return ['no audible audio'], [], False
+    if b['lopsided_fraction'] > MAX_LOPSIDED_FRACTION:
+        side = 'left' if b['left_louder_seconds'] > b['right_louder_seconds'] else 'right'
+        reasons.append(f"{b['lopsided_fraction']:.0%} of the audible audio is louder on the {side}: "
+                       'probably a speaker is panned to one side')
+        unbalanced = True
+    if abs(b['overall_db']) > MAX_OVERALL_DIFFERENCE_DB:
+        reasons.append(f"the {'left' if b['overall_db'] > 0 else 'right'} channel is "
+                       f"{abs(b['overall_db']):.1f} dB louder over the whole episode")
+        unbalanced = True
+    cancels = b['cancelling_fraction'] > MAX_CANCELLING_FRACTION
+    if cancels:
+        reasons.append(f"{b['cancelling_fraction']:.0%} of the audible audio cancels out when the channels "
+                       "are mixed (one channel's polarity is probably flipped), so it would go quiet on mono "
+                       'speakers' + (", and mixing to mono can't fix the balance" if unbalanced else ''))
+    listen = [start for start, end in b['lopsided_regions'] if end - start >= MIN_LISTEN_SECONDS]
+    return reasons, listen, unbalanced and not cancels

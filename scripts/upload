@@ -34,9 +34,11 @@ function escape_yaml_quotes() {
 if [[ $# != 2 ]] && [[ $# != 1 ]]; then
   echo
   echo "This script does the following after the audio file is edited:"
-  echo "  1. Normalize the audio volume"
-  echo "  2. Create the episode markdown file (with info from Trello)"
-  echo "  3. Upload the mp3 to the server"
+  echo "  1. Check that the audio is balanced between the left and right channels"
+  echo "     (and if it isn't, mix the channels to mono to fix it)"
+  echo "  2. Normalize the audio volume"
+  echo "  3. Create the episode markdown file (with info from Trello)"
+  echo "  4. Upload the mp3 to the server"
   echo
   echo "Usage: ./upload [--unattended] <audio-file> [<episode-date>]"
   echo
@@ -93,16 +95,48 @@ if [ "$username" == "j0d019y" ]; then # Jamison's accounts
   username="jergason"
 fi
 
+echo "Checking left/right channel balance"
+normalize_options=()
+balance_note=""
+if balance_output=$(./check-audio-channel-balance "$mp3_file" 2>&1); then
+  balance_status=0
+else
+  balance_status=$?
+fi
+case $balance_status in
+  0) ;;
+  3) # Unbalanced (e.g. a speaker panned to one side), and mixing to mono will fix it
+    echo "$balance_output"
+    echo "Fixing: the audio isn't balanced between the left and right channels, so mixing them to mono"
+    normalize_options=(--mix-to-mono)
+    # For the pull request, which is public: without the "Checking <local path>" line
+    balance_note=$(echo "$balance_output" | grep -v '^Checking ')
+    ;;
+  *)
+    echo "$balance_output"
+    echo "Not publishing: the audio isn't balanced between the left and right channels (see above)"
+    exit 1
+    ;;
+esac
+
 normalize_work_dir=$(mktemp -d "${TMPDIR:-/tmp}/sse-normalize-volume-work-dir.XXXXXX")
 trap 'rm -rf "$normalize_work_dir"' EXIT
 normalized_mp3_file="$normalize_work_dir/$(basename "$mp3_file")"
 echo "Normalizing audio volume in $normalize_work_dir"
-./normalize-audio-volume "$mp3_file" "$normalized_mp3_file"
+./normalize-audio-volume "${normalize_options[@]}" "$mp3_file" "$normalized_mp3_file"
 echo "Checking normalized audio"
 if ! check_output=$(./check-normalized-audio-volume --transcript-check-level complete "$mp3_file" "$normalized_mp3_file" 2>&1); then
   echo "$check_output"
   echo "Not publishing: the normalized audio failed its checks (see above)"
   exit 1
+fi
+if [ -n "$balance_note" ]; then
+  echo "Checking that mixing to mono fixed the channel balance"
+  if ! check_output=$(./check-audio-channel-balance "$normalized_mp3_file" 2>&1); then
+    echo "$check_output"
+    echo "Not publishing: mixing to mono didn't fix the channel balance (see above)"
+    exit 1
+  fi
 fi
 mp3_file="$normalized_mp3_file"
 
@@ -206,7 +240,7 @@ if [ "$do_github" = true ]; then
   git add "$episode_markdown_file"
   git commit -m "Episode $episode_number" --quiet
   git push origin "$branch_name" --quiet
-  pull_request_url=$(./create-pull-request "$episode_number" "$episode_mp3_url")
+  pull_request_url=$(./create-pull-request "$episode_number" "$episode_mp3_url" "$balance_note")
   echo
   echo Merge this pull request when ready to publish:
   echo

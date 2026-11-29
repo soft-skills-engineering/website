@@ -3,7 +3,7 @@
 #
 # Normalize an episode mp3 so it plays at a consistent, comfortable volume.
 #
-# Usage: ./normalize-audio-volume <input.mp3> <output.mp3>
+# Usage: ./normalize-audio-volume [--mix-to-mono] <input.mp3> <output.mp3>
 #
 # What does it do?
 #   1. Sets the integrated loudness to -16 LUFS (the Apple/Spotify podcast standard),
@@ -12,6 +12,9 @@
 #   3. Caps true peaks at -1.5 dBTP in the finished mp3, so nothing clips.
 #   4. Removes sub-70 Hz rumble (desk thumps, HVAC), which wastes headroom.
 #   5. Preserves the ID3v2 and ID3v1 tags byte-for-byte (title, cover art, chapters, etc.)
+#   6. With --mix-to-mono, mixes the left and right channels together and plays the mix in
+#      both, so a speaker mistakenly panned to one side ends up in the center (see
+#      ./check-audio-channel-balance). The file stays stereo, like every other episode.
 #
 # How does it work?
 #   1. Measure the episode with ffmpeg's loudnorm filter (EBU R128).
@@ -38,13 +41,20 @@ MAX_LOUDNESS_ERROR=0.5  # LU the finished mp3 may be from TARGET_I
 LIMITER_HEADROOM=0.5    # dB below TARGET_TP to set the limiter at first, for mp3 overshoot
 MAX_ENCODES=4           # Attempts at getting the mp3 on target
 HIGHPASS=highpass=f=70
+MIX_TO_MONO='pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1'
 # mp3 encoding discards the highest frequencies, which raises peaks. Removing them before
 # the limiter lets it see (most of) the peaks the mp3 will have. Speech has little up here.
 LOWPASS=lowpass=f=16000:poles=2
 DEFAULT_BITRATE=128k  # Used only if the source bitrate can't be determined
 
+first_filters=$HIGHPASS
+if [[ ${1:-} == --mix-to-mono ]]; then
+  first_filters="$MIX_TO_MONO,$HIGHPASS"
+  shift
+fi
+
 if [[ $# != 2 ]]; then
-  echo "Usage: ./normalize-audio-volume <input.mp3> <output.mp3>" >&2
+  echo "Usage: ./normalize-audio-volume [--mix-to-mono] <input.mp3> <output.mp3>" >&2
   exit 1
 fi
 
@@ -102,7 +112,7 @@ loudnorm="loudnorm=I=$TARGET_I:TP=$TARGET_TP:LRA=$TARGET_LRA"
 if ! pass1_output=$(ffmpeg -hide_banner -nostats \
                     -i "$input_file_path" \
                     -map 0:a:0 \
-                    -af "$HIGHPASS,$loudnorm:print_format=json" \
+                    -af "$first_filters,$loudnorm:print_format=json" \
                     -f null - \
                     2>&1); then
   echo "$pass1_output" >&2
@@ -216,7 +226,7 @@ audio_only_temp_file_path=$(mktemp "${TMPDIR:-/tmp}/normalize-audio-volume.XXXXX
 output_temp_file_path=$(mktemp "${TMPDIR:-/tmp}/normalize-audio-volume.XXXXXX")
 
 # Pass 2: how far short of the target loudness loudnorm lands
-normalized="$HIGHPASS,$loudnorm:$measured"
+normalized="$first_filters,$loudnorm:$measured"
 measurement=$(measure "$input_file_path" "$normalized,aresample=$sample_rate")
 read -r loudnorm_i _ <<< "$measurement"
 gain=$(calc "$TARGET_I - $loudnorm_i")

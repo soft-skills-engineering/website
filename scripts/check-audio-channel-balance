@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+#########################################################################################
+#
+# Check that an episode's audio is balanced between the left and right channels, and
+# pass or fail.
+#
+# Usage: ./check-audio-channel-balance <episode.mp3>
+#
+# Why? In episode 540, one host's track was mistakenly panned toward the right channel
+# (8 dB louder on the right) for the whole episode. Listeners with headphones heard that
+# host mostly in one ear. Correctly mixed episodes put both hosts in the center: left and right are
+# within a fraction of a dB of each other nearly every second.
+#
+# Measures each channel's level second by second (see audio-qa/balance.py), judged by the
+# thresholds in audio-qa/judge.py. It fails if too many seconds are lopsided (one channel
+# much louder), if one channel is louder over the whole episode, or if the channels cancel
+# each other out when mixed (one channel's polarity flipped: the episode would go quiet on
+# mono speakers and phones). A mono file passes: it plays the same in both ears.
+#
+# Lopsided audio is fixed by mixing the channels to mono (./normalize-audio-volume
+# --mix-to-mono), unless they cancel each other out. ./upload does this on exit status 3.
+#
+# Exit status:
+#   0  It passes
+#   1  It fails, and mixing to mono won't fix it
+#   2  It couldn't check
+#   3  It's unbalanced, and mixing to mono will fix it
+#
+# Needs numpy from requirements.txt, so run it with ./venv activated (./upload does).
+#
+##########################################################################################
+
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, 'audio-qa'))
+
+import argparse  # noqa: E402
+import shutil  # noqa: E402
+
+import judge  # noqa: E402
+from balance import LOPSIDED_DB, measure_balance  # noqa: E402
+from common import timestamp  # noqa: E402
+
+EXIT_PASS, EXIT_FAIL, EXIT_CANNOT_CHECK, EXIT_FIXABLE = 0, 1, 2, 3
+
+
+def show(b):
+    def row(label, value, limit=''):
+        print(f'  {label:<34}{value}   {limit}'.rstrip())
+
+    overall = b['overall_db']
+    side = 'even' if abs(overall) < 0.05 else 'left louder' if overall > 0 else 'right louder'
+    row('Audible seconds', b['audible_seconds'])
+    row('Overall level, left vs. right', f'{overall:+.1f} dB ({side})',
+        f'max ±{judge.MAX_OVERALL_DIFFERENCE_DB} dB')
+    row('Lopsided seconds', f"{b['lopsided_fraction']:.1%} ({b['left_louder_seconds']} louder on the left, "
+        f"{b['right_louder_seconds']} on the right)",
+        f'over {LOPSIDED_DB} dB louder on one side; max {judge.MAX_LOPSIDED_FRACTION:.0%}')
+    if b['typical_lopsided_db'] is not None:
+        row('Typical lopsided difference', f"{b['typical_lopsided_db']:.1f} dB")
+    row('Seconds that cancel when mixed', f"{b['cancelling_fraction']:.1%}",
+        f'max {judge.MAX_CANCELLING_FRACTION:.0%}')
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog='./check-audio-channel-balance',
+        description="Check that an episode's audio is balanced between the left and right channels.")
+    parser.add_argument('episode')
+    try:
+        args = parser.parse_args()
+    except SystemExit as e:
+        sys.exit(EXIT_PASS if e.code == 0 else EXIT_CANNOT_CHECK)  # Bad usage means "couldn't check"
+
+    for executable in ('ffmpeg', 'ffprobe'):
+        if not shutil.which(executable):
+            print(f'Cannot find {executable} executable. Install it!', file=sys.stderr)
+            sys.exit(EXIT_CANNOT_CHECK)
+    if not os.path.isfile(args.episode):
+        print(f'No such file: {args.episode}', file=sys.stderr)
+        sys.exit(EXIT_CANNOT_CHECK)
+
+    print(f'Checking left/right channel balance of {args.episode}', flush=True)
+    try:
+        b = measure_balance(args.episode)
+    except RuntimeError as e:
+        print(e, file=sys.stderr)
+        sys.exit(EXIT_CANNOT_CHECK)
+
+    name = os.path.basename(args.episode)
+    print()
+    if b['channels'] == 1:
+        print('  Mono audio: plays the same in both ears')
+    else:
+        show(b)
+    reasons, listen, fixable = judge.judge_balance(b)
+    print()
+    if not reasons:
+        print(f'PASS: {name} channel balance')
+        sys.exit(EXIT_PASS)
+    print(f"FAIL{' (fixable)' if fixable else ''}: {name} channel balance")
+    for reason in reasons:
+        print(f'  - {reason}')
+    if listen:
+        print('  Listen with headphones at: ' + ', '.join(timestamp(t) for t in listen[:10]))
+    if fixable:
+        print('  Mixing the channels to mono (./normalize-audio-volume --mix-to-mono) will fix this')
+    sys.exit(EXIT_FIXABLE if fixable else EXIT_FAIL)
+
+
+if __name__ == '__main__':
+    main()
