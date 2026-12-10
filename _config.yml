@@ -17,7 +17,8 @@ podcast_spotify_url: "https://open.spotify.com/show/59I1XnvAB9fQzSj9SIKCoI?si=bo
 twitter_dm_url: "https://x.com/messages/compose?recipient_id=707699773642383361"
 patreon_url: "https://patreon.com/SoftSkillsEng"
 
-google_analytics: "UA-81663582-1"
+posthog_api_key: "phc_vxbJcvXyqML4zGb2rDg8qiMf7wtYAxhtbRocFZXpHC9n"
+posthog_api_host: "https://us.i.posthog.com"
 
 # Spsonors
 devmountain_marketing_url: "https://devmountain.com/?utm_source=Soft%20Skills%20Engineering%20Podcast&utm_campaign=Soft%20Skills%20Engineering%20Podcast"
@@ -48,4 +49,4 @@ plugins:
   - jekyll-mentions
   - jekyll-redirect-from
 # https://github.com/jekyll/jekyll/issues/2938
-exclude: [vendor, ve, scripts, dev.sh, '*auth.json', 'Gemfile*', .editorconfig, '*.rb', Rakefile]
+exclude: [vendor, ve, scripts, dev.sh, build.sh, README.md, AGENTS.md, CLAUDE.md, '*auth.json', 'Gemfile*', .editorconfig, '*.rb', Rakefile]

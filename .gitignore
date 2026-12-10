@@ -13,3 +13,5 @@ vendor
 *-auth.json
 
 aws.env
+
+.claude/settings.local.json

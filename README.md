@@ -24,21 +24,13 @@ There are instructions in that file for setting up the cron job.
 
 ## Running the Web Site Locally
 
-```
-./dev.sh
-```
-
-You may have to do this first to get a more recent version of Ruby:
+Needs Ruby 3.x and Bundler (e.g. `rvm install 3.4.1 && gem install bundler`).
 
 ```
-rvm install 2.6.3
-rvm --default use 2.6.3
-bash --login
-bundle install
+./dev.sh      # serve at http://localhost:4000 with live reload
+./build.sh    # one-shot build, fails on errors
 ```
 
-Then, add this to your `~/.bash_profile` to make it permanent:
+## AI agents
 
-```
-source ~/.rvm/scripts/rvm
-```
+See `AGENTS.md` (also loaded via `CLAUDE.md`) for repo conventions and gotchas.
