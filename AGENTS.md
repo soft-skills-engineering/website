@@ -18,6 +18,7 @@ The website and podcast RSS feed for **Soft Skills Engineering** (https://softsk
 - Both scripts set a UTF-8 locale. Without it, Sass dies with `Invalid US-ASCII character` on non-ASCII characters in `_sass/`. If you run `bundle exec jekyll ...` directly, prefix `LANG=en_US.UTF-8`.
 - A full build takes ~15–20 s (500+ episodes). There are no tests; "it builds and the page looks right" is the check.
 - `./dev.sh` runs in the foreground until killed. Start it as a background process. If port 4000 is busy, a dev server is probably already running — reuse it.
+- `./dev.sh` uses `--incremental`, which only tracks changes to pages, includes and layouts. After changing `_config.yml` (never hot-reloaded), `_data/`, or anything else a page reads indirectly, restart it — or run `./build.sh` to check.
 
 ## Layout
 
