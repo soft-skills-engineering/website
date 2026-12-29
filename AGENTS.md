@@ -70,10 +70,9 @@ The body is "In this episode, Dave and Jamison answer these questions:" followed
 
 ## Scripts (`scripts/`)
 
-Python 3 with a local `venv` (`pip install -r requirements.txt`) plus `ffmpeg` and `mp3info`. They talk to real services (Trello, GitHub, S3/AWS, Patreon, Slack). **Don't run them unless the user asks** — most have side effects such as uploads, PRs, posts or emails.
+Python 3 with a local `venv` (`pip install -r requirements.txt`) plus `mp3info`. They talk to real services (Trello, GitHub, S3/AWS, Patreon, Slack). **Don't run them unless the user asks** — most have side effects such as uploads, PRs, posts or emails.
 
-- `upload` — publish a new episode (see `README.md`). Before uploading it checks channel balance, normalizes loudness and runs the audio QA checks below
-- `normalize-audio-volume`, `check-normalized-audio-volume`, `check-audio-channel-balance`, `audio-qa/` — local audio processing and QA (no network side effects, but slow; the transcript check downloads a ~500 MB Whisper model on first run)
+- `upload` — publish a new episode (see `README.md`). It publishes the mp3 as is: loudness and the mono mix come from the editor's export (https://edit.softskills.audio)
 - `cron-auto-publish`, `daily-jobs.sh` — run from cron on a host machine
 - `trello-*`, `patreon-*` — integrations
 
